@@ -262,7 +262,7 @@ func TestTransactionalPublishReturnsErrorAfterRollback(t *testing.T) {
 
 	subscriber, err := amqp.NewSubscriber(config, watermill.NopLogger{})
 	require.NoError(t, err)
-	defer subscriber.Close()
+	t.Cleanup(func() { require.NoError(t, subscriber.Close()) })
 
 	topic := watermill.NewUUID()
 	messages, err := subscriber.Subscribe(context.Background(), topic)
@@ -270,7 +270,7 @@ func TestTransactionalPublishReturnsErrorAfterRollback(t *testing.T) {
 
 	publisher, err := amqp.NewPublisher(config, watermill.NopLogger{})
 	require.NoError(t, err)
-	defer publisher.Close()
+	t.Cleanup(func() { require.NoError(t, publisher.Close()) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
