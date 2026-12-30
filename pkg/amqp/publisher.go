@@ -167,6 +167,7 @@ func (p *Publisher) commitTransaction(channel *amqp.Channel, err error) error {
 		if rollbackErr := channel.TxRollback(); rollbackErr != nil {
 			return multierror.Append(err, rollbackErr)
 		}
+		return err
 	}
 
 	return channel.TxCommit()

@@ -255,6 +255,43 @@ func TestPublishSubscribe_transactional_publish(t *testing.T) {
 	)
 }
 
+func TestTransactionalPublishReturnsErrorAfterRollback(t *testing.T) {
+	config := amqp.NewNonDurableQueueConfig(amqpURI())
+	config.Queue.Exclusive = true
+	config.Publish.Transactional = true
+
+	subscriber, err := amqp.NewSubscriber(config, watermill.NopLogger{})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, subscriber.Close()) })
+
+	topic := watermill.NewUUID()
+	messages, err := subscriber.Subscribe(context.Background(), topic)
+	require.NoError(t, err)
+
+	publisher, err := amqp.NewPublisher(config, watermill.NopLogger{})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, publisher.Close()) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	second := message.NewMessage("second", []byte("second"))
+	second.SetContext(ctx)
+
+	err = publisher.Publish(topic, message.NewMessage("first", []byte("first")), second)
+	require.ErrorIs(t, err, context.Canceled)
+
+	// The first delivery should come from the next successful transaction.
+	require.NoError(t, publisher.Publish(topic, message.NewMessage("next", []byte("next"))))
+	select {
+	case msg := <-messages:
+		require.NotNil(t, msg)
+		msg.Ack()
+		require.Equal(t, "next", msg.UUID)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for the next transaction")
+	}
+}
+
 func TestPublishSubscribe_queue_with_shared_connection(t *testing.T) {
 	config := amqp.NewDurableQueueConfig(
 		amqpURI(),
